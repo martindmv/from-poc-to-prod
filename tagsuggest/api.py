@@ -1,6 +1,6 @@
 """HTTP API: suggest Tags for one Title, or for every Title of an uploaded CSV file.
 
-Run:  uvicorn tagsuggest.api:app
+Run:  .venv/Scripts/python.exe -m uvicorn tagsuggest.api:app
 Config (environment variables):
   TAGSUGGEST_MODELS_DIR    folder holding one sub-folder per saved model (default: Lab1 - PoC/models)
   TAGSUGGEST_DEFAULT_MODEL model used when a request does not name one (default: data_science)

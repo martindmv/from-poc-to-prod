@@ -5,7 +5,7 @@
 | Dossier | Contenu |
 |---|---|
 | [Lab1 - PoC/](Lab1%20-%20PoC/) | Entraînement et comparaison des deux modèles (TF-IDF + LogReg, BERT) ; résultats et commande de relance dans son [README](Lab1%20-%20PoC/README.md) |
-| [tagsuggest/](tagsuggest/) | Paquet Python : rechargement des modèles sauvegardés (`load_suggester`), API HTTP (`api.py`), client de l'API (`client.py`) et interface web (`ui.py`) |
+| [tagsuggest/](tagsuggest/) | Paquet Python : rechargement des modèles sauvegardés (`load_suggester`), API HTTP (`api.py`), client de l'API (`client.py`), interface web (`ui.py`) et lanceur des deux (`serve.py`) |
 | [tests/](tests/) | Tests pytest |
 
 ## Installation
@@ -19,6 +19,27 @@ uv pip install --python .venv\Scripts\python.exe -r requirements.txt --index-str
 ```
 
 Les modèles ne sont pas versionnés. Il faut d'abord les entraîner avec les notebooks du Lab 1 : ils sont alors écrits dans `Lab1 - PoC/models/`.
+
+## Lancer l'application
+
+Une seule commande lance l'API et l'interface, depuis la racine du dépôt :
+
+```powershell
+.venv\Scripts\python.exe -m tagsuggest.serve
+```
+
+Le script démarre l'API et attend qu'elle ait chargé les modèles. Il lance ensuite l'interface, qui s'ouvre dans le navigateur sur http://localhost:8501. Un seul Ctrl+C arrête les deux, et si l'un des deux s'arrête, l'autre est arrêté aussi.
+
+Options :
+- `--api-port 8000` et `--ui-port 8501` : ports de l'API et de l'interface.
+- `--ui-address 0.0.0.0` : accepter les connexions venant d'une autre machine (Docker).
+- `--headless` : ne pas ouvrir de navigateur.
+
+L'API n'écoute que sur `127.0.0.1`.
+
+Les commandes passent toutes par `python -m` : la stratégie de contrôle d'application Windows de cette machine bloque `.venv\Scripts\streamlit.exe` et `uvicorn.exe`.
+
+Pour lancer les serveurs séparément, voir les deux sections suivantes.
 
 ## API (FastAPI)
 

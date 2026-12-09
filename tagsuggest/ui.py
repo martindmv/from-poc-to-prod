@@ -1,6 +1,7 @@
 """Streamlit UI for the tag suggestion API.
 
-Run:  streamlit run tagsuggest/ui.py   (with the API running, see README)
+Run:  .venv/Scripts/python.exe -m streamlit run tagsuggest/ui.py   (with the API running, see README)
+      (python -m: Windows application control blocks .venv/Scripts/streamlit.exe)
 Config: TAGSUGGEST_API_URL (default http://127.0.0.1:8000)
 """
 import os
