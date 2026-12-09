@@ -2,7 +2,6 @@
 
 Both notebooks import from here so they train and evaluate on exactly the same Questions.
 """
-import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -12,19 +11,12 @@ from sklearn.metrics import f1_score
 from sklearn.model_selection import train_test_split
 from sklearn.preprocessing import MultiLabelBinarizer
 
+# Rules needed at inference time live in the tagsuggest package (also used by serving).
+from tagsuggest.rules import MAX_TAGS, MIN_TAGS, decide, to_tags, tokenize  # noqa: F401
+
 DATA_PATH = Path(__file__).resolve().parent.parent / "data" / "stackoverflow_posts.csv"
 MIN_QUESTIONS_PER_TAG = 10
 SEED = 42
-MIN_TAGS, MAX_TAGS = 1, 5
-
-
-# Keeps '#', '+' and a leading/inner '.', so c#, c++, .net and asp.net survive tokenisation.
-TOKEN_RE = re.compile(r"\.?[\w#+]+(?:[.\-][\w#+]+)*")
-
-
-def tokenize(text: str) -> list[str]:
-    """Title tokenizer for the TF-IDF model (lives here so saved pipelines can be reloaded)."""
-    return TOKEN_RE.findall(text.lower())
 
 
 @dataclass
@@ -74,18 +66,6 @@ def build_dataset(min_questions_per_tag: int = MIN_QUESTIONS_PER_TAG, seed: int 
     return Dataset(list(mlb.classes_), subset(idx_train), subset(idx_val), subset(idx_test))
 
 
-def decide(probas: np.ndarray, threshold: float) -> np.ndarray:
-    """Suggested Tags rule: Tags with proba >= threshold, at least MIN_TAGS and at most MAX_TAGS."""
-    probas = np.atleast_2d(probas)
-    order = np.argsort(-probas, axis=1)
-    ranked = np.take_along_axis(probas, order, axis=1)
-    keep_sorted = ranked >= threshold
-    keep_sorted[:, :MIN_TAGS] = True
-    keep_sorted[:, MAX_TAGS:] = False
-    pred = np.zeros_like(probas, dtype=int)
-    np.put_along_axis(pred, order, keep_sorted.astype(int), axis=1)
-    return pred
-
 
 def tune_threshold(y_true: np.ndarray, probas: np.ndarray, grid=np.arange(0.05, 0.95, 0.025)) -> float:
     """Threshold maximising micro-F1 on the given (validation) set."""
@@ -104,10 +84,3 @@ def evaluate(y_true: np.ndarray, probas: np.ndarray, threshold: float, k: int = 
         f"recall@{k}": float((hits / y_true.sum(axis=1)).mean()),
     }
 
-
-def to_tags(pred_row: np.ndarray, tag_vocabulary: list[str], probas_row: np.ndarray | None = None) -> list[str]:
-    """Binary row -> list of Tag names, most probable first when probas are given."""
-    ix = np.flatnonzero(pred_row)
-    if probas_row is not None:
-        ix = ix[np.argsort(-probas_row[ix])]
-    return [tag_vocabulary[i] for i in ix]

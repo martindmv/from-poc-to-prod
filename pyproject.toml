@@ -1,0 +1,16 @@
+[project]
+name = "tagsuggest"
+version = "0.1.0"
+description = "Suggest Stack Overflow Tags from a Question's Title"
+requires-python = ">=3.11"
+dependencies = ["numpy", "scikit-learn", "joblib", "torch", "transformers"]
+
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["tagsuggest"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

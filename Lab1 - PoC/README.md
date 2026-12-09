@@ -35,11 +35,22 @@ Les réglages BERT de départ (LR 2e-5, 5 epochs) laissaient le modèle bloqué 
 
 ## Contenu
 
-- [tagdata.py](tagdata.py) : chargement, Vocabulaire de tags, split, règle de suggestion, métriques et tokenizer TF-IDF (partagés par les deux modèles).
+- [tagdata.py](tagdata.py) : chargement, Vocabulaire de tags, split et métriques (partagés par les deux modèles).
+- [../tagsuggest/](../tagsuggest/) : paquet Python pour l'inférence, utilisé par les notebooks et plus tard par l'API.
+  - `rules.py` : règle de suggestion (`decide`, `to_tags`) et tokenizer TF-IDF. Le pipeline sauvegardé référence `tagsuggest.rules.tokenize`, il faut donc garder cette fonction à cet endroit.
+  - `suggesters.py` : `load_suggester(model_dir)` recharge l'un ou l'autre modèle et expose la même interface : `suggest_tags(title) -> list[str]`, `suggest_batch(titles)` (Tags + probabilités) et `predict_proba(titles)`.
 - [01_data_science.ipynb](01_data_science.ipynb) : modèle TF-IDF + LogReg, sauvegardé dans `models/data_science/model.joblib`.
 - [02_bert_finetuning.ipynb](02_bert_finetuning.ipynb) : modèle BERT, sauvegardé dans `models/bert/` (`save_pretrained` + `suggestion_config.json`).
-- Chaque notebook définit `suggest_tags(title) -> list[str]`.
-- Chaque modèle sauvegardé contient le Vocabulaire de tags et le seuil. `models/` n'est pas versionné (BERT pèse environ 420 Mo).
+- Chaque notebook définit `suggest_tags(title) -> list[str]`, puis vérifie que `tagsuggest` rechargé depuis le disque donne les mêmes Tags sur tout le jeu test.
+- Chaque modèle sauvegardé contient le Vocabulaire de tags et le seuil. `models/` et `checkpoints/` ne sont pas versionnés (BERT pèse environ 420 Mo).
+
+### Checkpoints BERT
+
+À la fin de chaque epoch, `checkpoints/bert/last.pt` (environ 1,3 Go) enregistre les poids, l'optimiseur, le scheduler, l'état des générateurs aléatoires, l'historique et le meilleur score. L'écriture passe par un fichier temporaire pour qu'une interruption ne laisse jamais un checkpoint à moitié écrit.
+
+- **Reprise** : si le notebook est interrompu, il suffit de le relancer : il repart à l'epoch suivante. Une reprise après l'epoch 3 donne exactement les mêmes métriques qu'un entraînement d'une traite.
+- **Meilleur modèle** : il est écrit à part dans `models/bert/` dès qu'une epoch améliore le micro-F1 val. C'est lui qu'on évalue et qu'on sert.
+- **Repartir de zéro** : `RESUME = False`, ou supprimer `checkpoints/bert/`. Si un entraînement complet a déjà été fait, relancer le notebook n'entraîne plus rien et réévalue simplement le meilleur modèle.
 
 ## Relancer
 
@@ -48,6 +59,7 @@ Depuis la racine du dépôt (PowerShell) :
 ```powershell
 uv venv --python 3.13 .venv
 uv pip install --python .venv\Scripts\python.exe -r requirements.txt --index-strategy unsafe-best-match
+.venv\Scripts\python.exe -m pytest   # tests ; ceux qui rechargent les modèles sont ignorés tant qu'ils ne sont pas entraînés
 cd "Lab1 - PoC"
 ..\.venv\Scripts\python.exe -m nbconvert --to notebook --execute --inplace 01_data_science.ipynb 02_bert_finetuning.ipynb --ExecutePreprocessor.timeout=3600
 ```
