@@ -10,4 +10,4 @@ nbconvert
 ipykernel
 pytest
 httpx
--e .[api]
+-e .[api,ui]

@@ -5,7 +5,7 @@
 | Dossier | Contenu |
 |---|---|
 | [Lab1 - PoC/](Lab1%20-%20PoC/) | Entraînement et comparaison des deux modèles (TF-IDF + LogReg, BERT) ; résultats et commande de relance dans son [README](Lab1%20-%20PoC/README.md) |
-| [tagsuggest/](tagsuggest/) | Paquet Python : rechargement des modèles sauvegardés (`load_suggester`) et API HTTP (`api.py`) |
+| [tagsuggest/](tagsuggest/) | Paquet Python : rechargement des modèles sauvegardés (`load_suggester`), API HTTP (`api.py`), client de l'API (`client.py`) et interface web (`ui.py`) |
 | [tests/](tests/) | Tests pytest |
 
 ## Installation
@@ -53,3 +53,22 @@ Erreurs :
 | `TAGSUGGEST_DEFAULT_MODEL` | `data_science` | modèle utilisé quand la requête n'en précise pas (le meilleur sur le jeu test) |
 
 L'API refuse de démarrer si le modèle par défaut est absent.
+
+## Interface web (Streamlit)
+
+Avec l'API lancée à côté (voir plus haut) :
+
+```powershell
+.venv\Scripts\python.exe -m streamlit run tagsuggest/ui.py
+```
+
+L'interface s'ouvre sur http://localhost:8501.
+- Le modèle se choisit dans la barre latérale.
+- Onglet **Un Titre** : saisir un Titre et voir les Tags suggérés, avec leur probabilité.
+- Onglet **Fichier** : envoyer un CSV avec une colonne `title`, voir les résultats, puis les télécharger en CSV (`title`, `suggested_tags`, Tags séparés par des espaces).
+
+L'interface ne charge aucun modèle : elle appelle l'API. Si l'API est injoignable ou refuse la requête, son message d'erreur s'affiche.
+
+| Variable d'environnement | Défaut | Rôle |
+|---|---|---|
+| `TAGSUGGEST_API_URL` | `http://127.0.0.1:8000` | URL de l'API. Mieux vaut éviter `localhost` sous Windows : il essaie d'abord IPv6, ce qui ajoute 2 s par appel. |

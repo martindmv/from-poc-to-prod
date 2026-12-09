@@ -7,6 +7,7 @@ dependencies = ["numpy", "scikit-learn", "joblib", "torch", "transformers"]
 
 [project.optional-dependencies]
 api = ["fastapi", "uvicorn", "python-multipart"]
+ui = ["streamlit", "httpx", "pandas"]
 
 [build-system]
 requires = ["setuptools>=61"]
