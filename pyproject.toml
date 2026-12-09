@@ -5,6 +5,9 @@ description = "Suggest Stack Overflow Tags from a Question's Title"
 requires-python = ">=3.11"
 dependencies = ["numpy", "scikit-learn", "joblib", "torch", "transformers"]
 
+[project.optional-dependencies]
+api = ["fastapi", "uvicorn", "python-multipart"]
+
 [build-system]
 requires = ["setuptools>=61"]
 build-backend = "setuptools.build_meta"

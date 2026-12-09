@@ -9,4 +9,5 @@ jupyter
 nbconvert
 ipykernel
 pytest
--e .
+httpx
+-e .[api]
