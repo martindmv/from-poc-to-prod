@@ -6,6 +6,7 @@
 |---|---|
 | [Lab1 - PoC/](Lab1%20-%20PoC/) | Entraînement et comparaison des deux modèles (TF-IDF + LogReg, BERT) ; résultats et commande de relance dans son [README](Lab1%20-%20PoC/README.md) |
 | [tagsuggest/](tagsuggest/) | Paquet Python : rechargement des modèles sauvegardés (`load_suggester`), API HTTP (`api.py`), client de l'API (`client.py`), interface web (`ui.py`) et lanceur des deux (`serve.py`) |
+| [training/](training/) | Réentraînement automatique du modèle data science : collecte, entraînement, comparaison, publication |
 | [tests/](tests/) | Tests pytest |
 
 ## Installation
@@ -121,7 +122,7 @@ docker run --rm -p 8501:8501 tagsuggest
 
 L'interface est alors sur http://localhost:8501.
 - Le conteneur lance l'API et l'interface avec `python -m tagsuggest.serve`. Seule l'interface est exposée, sur le port `$PORT` (8501 par défaut). L'API reste interne, sur `127.0.0.1:8000`.
-- Les poids de `data_science/` sont téléchargés au build depuis le repo Hugging Face Hub [martindmv/tagsuggest-models](https://huggingface.co/martindmv/tagsuggest-models), à la révision fixée par `MODELS_REVISION` dans le [Dockerfile](Dockerfile). Pour déployer de nouveaux poids, il faut les envoyer sur le Hub puis mettre à jour ce sha.
+- Les poids de `data_science/` sont téléchargés au build depuis le repo Hugging Face Hub [martindmv/tagsuggest-models](https://huggingface.co/martindmv/tagsuggest-models), à la révision fixée par `MODELS_REVISION` dans le [Dockerfile](Dockerfile). Pour déployer de nouveaux poids, il faut les envoyer sur le Hub puis mettre à jour ce sha : c'est ce que fait le [réentraînement automatique](#réentraînement-automatique).
 - Les versions des dépendances sont figées dans [requirements-deploy.txt](requirements-deploy.txt), sans torch. scikit-learn doit y rester à la version qui a entraîné `model.joblib`. La commande pour régénérer ce fichier est en tête du fichier.
 
 Mesures faites en local avec les limites de Render (`--memory 512m --cpus 0.1`) :
@@ -143,3 +144,47 @@ Pour le créer la première fois, dans le dashboard Render : **New** → **Bluep
 Limites de l'offre gratuite :
 - Le service se met en veille après 15 min sans trafic, et la visite suivante attend environ 1 min qu'il redémarre.
 - Le quota est de 750 h par mois, ce qui suffit pour un service.
+
+## Réentraînement automatique
+
+Le workflow [retrain.yml](.github/workflows/retrain.yml) tourne chaque lundi à 4 h UTC. On peut aussi le lancer à la main depuis l'onglet **Actions**, avec l'option « Entraîner même sans nouvelle Question ». Il enchaîne :
+
+1. **Collecte** : les Questions créées depuis la dernière collecte, jusqu'à 7 jours avant le lancement, car les Tags d'une Question récente sont souvent corrigés. Elles viennent de l'[API Stack Exchange](https://api.stackexchange.com/docs/questions) et sont ajoutées au repo dataset [martindmv/tagsuggest-data](https://huggingface.co/datasets/martindmv/tagsuggest-data), un fichier CSV par collecte.
+2. **Entraînement** du modèle data science sur toutes les Questions. Il s'arrête là s'il n'y a pas de nouvelle Question.
+3. **Comparaison** avec le modèle en production, sur le même jeu test. Le rapport s'affiche dans le résumé du job.
+4. **Si le nouveau modèle fait mieux** : publication de ses poids sur le Hub, puis une PR qui change `MODELS_REVISION` dans le Dockerfile. Render ne redéploie qu'au merge de cette PR.
+
+Les données sont sur le Hub et non dans git : une collecte n'est donc pas un commit, et chaque collecte ne déclenche pas un redéploiement Render. Chaque modèle note dans `training_info.json` la révision des données qui l'a entraîné.
+
+| Choix | Détail |
+|---|---|
+| Split | Temporel, sur `post_id` : les 80 % de Questions les plus anciennes en train, les 10 % suivantes en val, les 10 % les plus récentes en test. On mesure ainsi la qualité sur des Questions postérieures à l'entraînement, comme en production. |
+| Vocabulaire de tags | Tags présents sur au moins 10 Questions du train |
+| Grille | C ∈ {10, 30, 100, 300}, n-grammes (1, 1) ou (1, 2), meilleur micro-F1 sur val, seuil réglé sur val |
+| Taille | Les coefficients de moins de 0,1 sont mis à zéro et stockés en creux. Sans ça, le modèle pèserait environ 1 Go avec 800 Tags ; avec, environ 30 Mo, sans perte mesurée sur val. |
+| Comparaison | Les deux modèles sont évalués sur l'union de leurs Vocabulaires de tags : un Tag inconnu d'un modèle compte comme jamais suggéré par lui |
+| Promotion | micro-F1 test strictement meilleur, et modèle de 100 Mo au plus |
+| BERT | Hors du workflow : GitHub Actions ne fournit pas de GPU gratuit |
+
+Premier entraînement (14/12/2026) : 4 609 Questions de 2009 et 20 400 de 2026, 827 Tags. Sur les 2 339 Questions les plus récentes, le modèle en production (entraîné sur 2009) obtient un micro-F1 de 0,186, et le nouveau 0,421 (C = 300, n-grammes (1, 2), 33 Mo).
+
+### Lancer les étapes en local
+
+Depuis la racine du dépôt :
+
+```powershell
+.venv\Scripts\python.exe -m training fetch      # collecte ; il faut être connecté au Hub en écriture (hf auth login)
+.venv\Scripts\python.exe -m training train      # écrit models/data_science/
+.venv\Scripts\python.exe -m training compare    # écrit models/report.md
+.venv\Scripts\python.exe -m training publish    # envoie sur le Hub et met à jour le Dockerfile
+```
+
+Chaque commande a une aide `--help`. Pour que l'entraînement soit identique à celui de la production, il doit utiliser la version de scikit-learn figée dans [requirements-deploy.txt](requirements-deploy.txt). Le workflow s'installe donc depuis [requirements-training.txt](requirements-training.txt).
+
+### Configuration (une fois)
+
+- Clé d'API Stack Exchange : enregistrer une application sur https://stackapps.com/apps/oauth/register. Sans clé, le quota est de 300 requêtes par jour et par IP, et les IP des runners GitHub sont partagées. Avec une clé, il passe à 10 000.
+- Secrets du repo GitHub (**Settings** → **Secrets and variables** → **Actions**) : `SE_API_KEY`, et `HF_TOKEN`, un token Hugging Face avec droit d'écriture.
+- **Settings** → **Actions** → **General** : cocher « Allow GitHub Actions to create and approve pull requests ».
+- Une PR ouverte par le workflow ne déclenche pas d'autre workflow. Les tests tournent déjà dans le workflow lui-même.
+- GitHub suspend les workflows planifiés d'un repo public après 60 jours sans activité.

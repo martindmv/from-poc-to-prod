@@ -1,0 +1,5 @@
+# Environnement du workflow de réentraînement (.github/workflows/retrain.yml) :
+# les versions de production, pour que model.joblib se recharge dans l'image Docker, plus de quoi parler au Hub.
+-r requirements-deploy.txt
+huggingface_hub==2.4.0
+pytest

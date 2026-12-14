@@ -1,0 +1,82 @@
+# Chaque lundi : collecter les nouvelles Questions, réentraîner le modèle data science, le comparer au modèle
+# en production et, s'il fait mieux, publier ses poids sur le Hub et ouvrir une PR qui change MODELS_REVISION.
+# Render ne redéploie qu'au merge de cette PR.
+name: Réentraînement data science
+
+on:
+  schedule:
+    - cron: "0 4 * * 1"
+  workflow_dispatch:
+    inputs:
+      force:
+        description: Entraîner même sans nouvelle Question
+        type: boolean
+        default: false
+
+concurrency: retrain
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  retrain:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      HF_TOKEN: ${{ secrets.HF_TOKEN }}
+      HF_HUB_DISABLE_PROGRESS_BARS: "1"
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: requirements-training.txt
+
+      - name: Dépendances (versions de production)
+        run: |
+          pip install -r requirements-training.txt
+          pip install --no-deps .
+
+      - name: Tests
+        run: python -m pytest -q
+
+      - name: Collecte des nouvelles Questions
+        id: fetch
+        run: python -m training fetch
+        env:
+          SE_API_KEY: ${{ secrets.SE_API_KEY }}
+
+      - name: Entraînement
+        id: train
+        if: steps.fetch.outputs.new_questions != '0' || inputs.force
+        run: python -m training train --data-revision "${{ steps.fetch.outputs.data_revision }}"
+
+      - name: Comparaison avec le modèle en production
+        id: compare
+        if: steps.train.outcome == 'success'
+        run: |
+          python -m training compare --report models/report.md
+          cat models/report.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publication des poids sur le Hub
+        id: publish
+        if: steps.compare.outputs.promote == 'true'
+        run: python -m training publish
+
+      - name: Pull request vers la production
+        if: steps.compare.outputs.promote == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REVISION: ${{ steps.publish.outputs.models_revision }}
+        run: |
+          branch="retrain/${REVISION:0:10}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          git commit -am "Nouveaux poids data science (${REVISION:0:10})"
+          git push origin "$branch"
+          gh pr create --base master --head "$branch" \
+            --title "Nouveaux poids data science (${REVISION:0:10})" --body-file models/report.md

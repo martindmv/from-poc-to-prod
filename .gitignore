@@ -5,3 +5,4 @@ Lab1 - PoC/models/
 Lab1 - PoC/checkpoints/
 Lab1-NLP models-martindemerdjiev.zip
 *.egg-info/
+/models/

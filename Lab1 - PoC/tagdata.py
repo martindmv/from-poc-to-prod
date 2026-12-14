@@ -7,12 +7,12 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from sklearn.metrics import f1_score
 from sklearn.model_selection import train_test_split
 from sklearn.preprocessing import MultiLabelBinarizer
 
 # Rules needed at inference time live in the tagsuggest package (also used by serving).
 from tagsuggest.rules import MAX_TAGS, MIN_TAGS, decide, to_tags, tokenize  # noqa: F401
+from tagsuggest.evaluation import evaluate, tune_threshold  # noqa: F401
 
 DATA_PATH = Path(__file__).resolve().parent.parent / "data" / "stackoverflow_posts.csv"
 MIN_QUESTIONS_PER_TAG = 10
@@ -64,23 +64,3 @@ def build_dataset(min_questions_per_tag: int = MIN_QUESTIONS_PER_TAG, seed: int 
         return Split([titles[i] for i in ix], y[ix])
 
     return Dataset(list(mlb.classes_), subset(idx_train), subset(idx_val), subset(idx_test))
-
-
-
-def tune_threshold(y_true: np.ndarray, probas: np.ndarray, grid=np.arange(0.05, 0.95, 0.025)) -> float:
-    """Threshold maximising micro-F1 on the given (validation) set."""
-    scores = [f1_score(y_true, decide(probas, t), average="micro", zero_division=0) for t in grid]
-    return round(float(grid[int(np.argmax(scores))]), 3)
-
-
-def evaluate(y_true: np.ndarray, probas: np.ndarray, threshold: float, k: int = 3) -> dict:
-    pred = decide(probas, threshold)
-    topk = np.argsort(-probas, axis=1)[:, :k]
-    hits = np.take_along_axis(y_true, topk, axis=1).sum(axis=1)
-    return {
-        "micro_f1": f1_score(y_true, pred, average="micro", zero_division=0),
-        "macro_f1": f1_score(y_true, pred, average="macro", zero_division=0),
-        f"precision@{k}": float((hits / k).mean()),
-        f"recall@{k}": float((hits / y_true.sum(axis=1)).mean()),
-    }
-
