@@ -108,6 +108,8 @@ L'interface ne charge aucun modèle : elle appelle l'API. Si l'API est injoignab
 
 ## Déploiement (Docker, Render)
 
+**En ligne : https://tagsuggest.onrender.com/** (après 15 min sans visite, le premier chargement prend environ 1 min).
+
 L'application en ligne ne sert que le **modèle data science**. L'offre gratuite de Render donne 512 Mo de RAM et 0,1 CPU, et BERT avec torch en demanderait environ 800 Mo. BERT reste utilisable en local.
 
 ### Image Docker
