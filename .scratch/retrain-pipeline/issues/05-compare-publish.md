@@ -10,4 +10,4 @@ Fait quand : tests de la règle de promotion et de la mise à jour du Dockerfile
 
 ## Comments
 
-2026-12-14 : comparaison réelle, modèle en production `7ee7a9a` contre nouveau modèle, sur 2 339 Questions de fin 2026 : micro-F1 0,186 → 0,421. `publish` n'a pas été lancé : la mise en production reste une décision humaine.
+2026-12-14 : comparaison réelle, modèle en production `7ee7a9a` contre nouveau modèle, sur 2 339 Questions de fin 2026 : micro-F1 0,186 → 0,421. Publié à la demande de l'utilisateur : révision `9484132` du repo de modèles, Dockerfile mis à jour.
