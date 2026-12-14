@@ -69,8 +69,12 @@ class BertSuggester(TagSuggester):
 
     @classmethod
     def load(cls, model_dir: str | Path, device: str | None = None) -> "BertSuggester":
-        import torch
-        from transformers import AutoModelForSequenceClassification, AutoTokenizer
+        try:
+            import torch
+            from transformers import AutoModelForSequenceClassification, AutoTokenizer
+        except ImportError as e:
+            raise ImportError(f"Loading the BERT model in {model_dir} needs torch and transformers: "
+                              "pip install 'tagsuggest[bert]'") from e
 
         model_dir = Path(model_dir)
         config = json.loads((model_dir / cls.CONFIG).read_text())

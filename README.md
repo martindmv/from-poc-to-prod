@@ -20,6 +20,17 @@ uv pip install --python .venv\Scripts\python.exe -r requirements.txt --index-str
 
 Les modèles ne sont pas versionnés. Il faut d'abord les entraîner avec les notebooks du Lab 1 : ils sont alors écrits dans `Lab1 - PoC/models/`.
 
+`requirements.txt` installe l'environnement complet : entraînement, torch CUDA et tous les extras du paquet. Pour n'installer que ce qui sert à un usage donné, `pip install` le paquet avec un ou plusieurs extras :
+
+| Extra | Contenu | Utile pour |
+|---|---|---|
+| *(aucun)* | numpy, scikit-learn, joblib | le modèle data science |
+| `bert` | torch, transformers | le modèle BERT |
+| `api` | fastapi, uvicorn, python-multipart | l'API |
+| `ui` | streamlit, httpx, pandas | l'interface |
+
+Par exemple, `pip install ".[api,ui]"` sert l'API et l'interface avec le seul modèle data science, sans torch. Charger un modèle BERT sans l'extra `bert` donne une erreur qui indique quoi installer.
+
 ## Lancer l'application
 
 Une seule commande lance l'API et l'interface, depuis la racine du dépôt :
