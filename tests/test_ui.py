@@ -65,3 +65,12 @@ def test_empty_title_is_not_sent(fake_api):
     assert fake_api == []
     assert at.warning
 
+
+
+@pytest.mark.parametrize("show, shown", [(None, True), ("0", False)])
+def test_api_url_in_sidebar(fake_api, monkeypatch, show, shown):
+    """tagsuggest.serve hides it: its API is internal, so the URL would point to the visitor's machine."""
+    if show is not None:
+        monkeypatch.setenv("TAGSUGGEST_SHOW_API_URL", show)
+    at = AppTest.from_file(UI, default_timeout=30).run()
+    assert any("API :" in c.value for c in at.sidebar.caption) is shown

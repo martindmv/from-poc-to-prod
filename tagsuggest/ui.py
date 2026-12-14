@@ -3,6 +3,7 @@
 Run:  .venv/Scripts/python.exe -m streamlit run tagsuggest/ui.py   (with the API running, see README)
       (python -m: Windows application control blocks .venv/Scripts/streamlit.exe)
 Config: TAGSUGGEST_API_URL (default http://127.0.0.1:8000)
+        TAGSUGGEST_SHOW_API_URL=0 hides the API URL from the sidebar (set by tagsuggest.serve, whose API is internal)
 """
 import os
 
@@ -12,6 +13,7 @@ import streamlit as st
 from tagsuggest.client import ApiError, TagSuggestClient, results_to_csv
 
 API_URL = os.environ.get("TAGSUGGEST_API_URL", "http://127.0.0.1:8000")  # not localhost: on Windows it tries IPv6 first (+2 s per call)
+SHOW_API_URL = os.environ.get("TAGSUGGEST_SHOW_API_URL", "1") != "0"
 MODEL_LABELS = {"data_science": "Data science (TF-IDF + LogReg)", "bert": "BERT fine-tuné"}
 
 
@@ -42,7 +44,8 @@ except ApiError as e:
 with st.sidebar:
     model = st.radio("Modèle", health["models"], index=health["models"].index(health["default_model"]),
                      format_func=lambda m: MODEL_LABELS.get(m, m))
-    st.caption(f"API : {API_URL}")
+    if SHOW_API_URL:
+        st.caption(f"API : {API_URL}")
 
 single, batch = st.tabs(["Un Titre", "Fichier"])
 

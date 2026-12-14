@@ -75,7 +75,8 @@ def main(argv: list[str] | None = None) -> int:
             [sys.executable, "-m", "streamlit", "run", UI_SCRIPT, "--server.port", str(args.ui_port),
              "--server.address", args.ui_address, "--server.headless", str(args.headless).lower(),
              "--browser.gatherUsageStats", "false"],
-            env={**os.environ, "TAGSUGGEST_API_URL": api_url})
+            # The API is internal: its URL would point to the visitor's own machine.
+            env={**os.environ, "TAGSUGGEST_API_URL": api_url, "TAGSUGGEST_SHOW_API_URL": "0"})
         print(f"[serve] UI on http://{args.ui_address}:{args.ui_port} ; Ctrl+C to stop.", flush=True)
 
         # Run until one of them stops (or Ctrl+C), then stop the other.

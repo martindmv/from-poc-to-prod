@@ -104,6 +104,7 @@ L'interface ne charge aucun modèle : elle appelle l'API. Si l'API est injoignab
 | Variable d'environnement | Défaut | Rôle |
 |---|---|---|
 | `TAGSUGGEST_API_URL` | `http://127.0.0.1:8000` | URL de l'API. Mieux vaut éviter `localhost` sous Windows : il essaie d'abord IPv6, ce qui ajoute 2 s par appel. |
+| `TAGSUGGEST_SHOW_API_URL` | `1` | `0` masque l'URL de l'API dans la barre latérale. `tagsuggest.serve` le fait de lui-même : son API est interne, et le lien pointerait vers la machine du visiteur. |
 
 ## Déploiement (Docker, Render)
 
