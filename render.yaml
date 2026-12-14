@@ -1,0 +1,11 @@
+# Blueprint Render : un service web gratuit construit depuis le Dockerfile, redéployé à chaque push sur master.
+services:
+  - type: web
+    name: tagsuggest
+    runtime: docker
+    plan: free
+    branch: master
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    autoDeploy: true
+    healthCheckPath: /_stcore/health

@@ -1,0 +1,6 @@
+# Seuls requirements-deploy.txt, pyproject.toml et tagsuggest/ entrent dans l'image.
+*
+!requirements-deploy.txt
+!pyproject.toml
+!tagsuggest/
+tagsuggest/__pycache__/

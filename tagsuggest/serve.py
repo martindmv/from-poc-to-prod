@@ -1,4 +1,4 @@
-"""Start the API and the Streamlit UI together; Ctrl+C stops both.
+"""Start the API and the Streamlit UI together; Ctrl+C (or SIGTERM) stops both.
 
 Run:  .venv/Scripts/python.exe -m tagsuggest.serve
 The API listens on 127.0.0.1 only: the UI is the one reached from outside.
@@ -6,6 +6,7 @@ Both servers are started with `python -m`, as Windows application control blocks
 """
 import argparse
 import os
+import signal
 import subprocess
 import sys
 import time
@@ -41,6 +42,14 @@ def stop(*processes: subprocess.Popen) -> None:
             p.kill()
 
 
+def stop_on_sigterm() -> None:
+    """Treat SIGTERM (docker stop, Render redeploy) like Ctrl+C: in a container this launcher is PID 1,
+    and PID 1 ignores SIGTERM unless it installs a handler."""
+    def handler(signum, frame):
+        raise KeyboardInterrupt
+    signal.signal(signal.SIGTERM, handler)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--api-port", type=int, default=8000)
@@ -49,6 +58,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--headless", action="store_true", help="do not open a browser")
     parser.add_argument("--api-timeout", type=float, default=180, help="seconds to wait for the models to load")
     args = parser.parse_args(argv)
+    stop_on_sigterm()
 
     api_url = f"http://127.0.0.1:{args.api_port}"
     api = subprocess.Popen([sys.executable, "-m", "uvicorn", "tagsuggest.api:app",

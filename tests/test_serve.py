@@ -17,3 +17,20 @@ def test_wait_gives_up_after_timeout():
     finally:
         stop(alive)
     assert alive.poll() is not None
+
+
+def test_sigterm_stops_like_ctrl_c():
+    """In Docker the launcher is PID 1: without a handler, SIGTERM (docker stop, Render) is ignored."""
+    import signal
+
+    import pytest
+
+    from tagsuggest.serve import stop_on_sigterm
+
+    previous = signal.getsignal(signal.SIGTERM)
+    try:
+        stop_on_sigterm()
+        with pytest.raises(KeyboardInterrupt):
+            signal.getsignal(signal.SIGTERM)(signal.SIGTERM, None)
+    finally:
+        signal.signal(signal.SIGTERM, previous)

@@ -104,3 +104,39 @@ L'interface ne charge aucun modèle : elle appelle l'API. Si l'API est injoignab
 | Variable d'environnement | Défaut | Rôle |
 |---|---|---|
 | `TAGSUGGEST_API_URL` | `http://127.0.0.1:8000` | URL de l'API. Mieux vaut éviter `localhost` sous Windows : il essaie d'abord IPv6, ce qui ajoute 2 s par appel. |
+
+## Déploiement (Docker, Render)
+
+L'application en ligne ne sert que le **modèle data science**. L'offre gratuite de Render donne 512 Mo de RAM et 0,1 CPU, et BERT avec torch en demanderait environ 800 Mo. BERT reste utilisable en local.
+
+### Image Docker
+
+```powershell
+docker build -t tagsuggest .
+docker run --rm -p 8501:8501 tagsuggest
+```
+
+L'interface est alors sur http://localhost:8501.
+- Le conteneur lance l'API et l'interface avec `python -m tagsuggest.serve`. Seule l'interface est exposée, sur le port `$PORT` (8501 par défaut). L'API reste interne, sur `127.0.0.1:8000`.
+- Les poids de `data_science/` sont téléchargés au build depuis le repo Hugging Face Hub [martindmv/tagsuggest-models](https://huggingface.co/martindmv/tagsuggest-models), à la révision fixée par `MODELS_REVISION` dans le [Dockerfile](Dockerfile). Pour déployer de nouveaux poids, il faut les envoyer sur le Hub puis mettre à jour ce sha.
+- Les versions des dépendances sont figées dans [requirements-deploy.txt](requirements-deploy.txt), sans torch. scikit-learn doit y rester à la version qui a entraîné `model.joblib`. La commande pour régénérer ce fichier est en tête du fichier.
+
+Mesures faites en local avec les limites de Render (`--memory 512m --cpus 0.1`) :
+
+| Mesure | Résultat |
+|---|---|
+| Taille de l'image | 1,1 Go |
+| Démarrage | environ 35 s |
+| RAM au repos | environ 260 Mo |
+| RAM avec une session ouverte dans l'interface | environ 310 Mo |
+| Batch de 5 000 Titres | 1,6 s |
+
+### Render
+
+[render.yaml](render.yaml) décrit un service web gratuit, construit depuis le Dockerfile et redéployé à chaque push sur `master`.
+
+Pour le créer la première fois, dans le dashboard Render : **New** → **Blueprint**, choisir ce dépôt GitHub, puis valider.
+
+Limites de l'offre gratuite :
+- Le service se met en veille après 15 min sans trafic, et la visite suivante attend environ 1 min qu'il redémarre.
+- Le quota est de 750 h par mois, ce qui suffit pour un service.
