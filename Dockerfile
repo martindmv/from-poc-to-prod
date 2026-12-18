@@ -6,7 +6,7 @@
 FROM python:3.13-slim AS weights
 # Révision figée du repo de modèles : changer ce sha pour déployer de nouveaux poids.
 ARG MODELS_REPO=martindmv/tagsuggest-models
-ARG MODELS_REVISION=9484132847c2d0357f0deded2f312a1df3d3a5e7
+ARG MODELS_REVISION=14ec07291cb6b87b65d3fa29efda349de81e362c
 RUN pip install --no-cache-dir --disable-pip-version-check huggingface_hub
 RUN python -c "from huggingface_hub import snapshot_download; \
 snapshot_download('${MODELS_REPO}', revision='${MODELS_REVISION}', allow_patterns=['data_science/*'], local_dir='/weights')" \
