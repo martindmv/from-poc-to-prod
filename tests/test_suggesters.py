@@ -1,9 +1,10 @@
 """Reload the models saved by the Lab 1 notebooks (skipped if they were not trained here)."""
 from pathlib import Path
 
+import numpy as np
 import pytest
 
-from tagsuggest import BertSuggester, DataScienceSuggester, MAX_TAGS, load_suggester
+from tagsuggest import BertSuggester, DataScienceSuggester, MAX_TAGS, TagSuggester, load_suggester
 
 MODELS = Path(__file__).resolve().parent.parent / "Lab1 - PoC" / "models"
 
@@ -36,3 +37,16 @@ def test_bert_without_torch_says_which_extra_to_install(tmp_path, monkeypatch):
     monkeypatch.setitem(__import__("sys").modules, "torch", None)  # import torch now raises ImportError
     with pytest.raises(ImportError, match=r"tagsuggest\[bert\]"):
         load_suggester(tmp_path)
+
+
+class ConstantSuggester(TagSuggester):
+    def predict_proba(self, titles):
+        return np.tile([0.6, 0.3, 0.1], (len(titles), 1))
+
+
+def test_threshold_of_one_call_overrides_the_model_threshold():
+    suggester = ConstantSuggester(["a", "b", "c"], threshold=0.5)
+    assert suggester.suggest_tags("t") == ["a"]
+    assert suggester.suggest_tags("t", threshold=0.2) == ["a", "b"]
+    assert [tag for tag, _ in suggester.suggest_batch(["t"], threshold=0.05)[0]] == ["a", "b", "c"]
+    assert suggester.threshold == 0.5  # unchanged

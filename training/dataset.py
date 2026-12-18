@@ -39,9 +39,12 @@ class Dataset:
 
 
 def build_dataset(questions: pd.DataFrame, min_questions_per_tag: int = MIN_QUESTIONS_PER_TAG,
-                  val_fraction: float = VAL_FRACTION, test_fraction: float = TEST_FRACTION) -> Dataset:
+                  val_fraction: float = VAL_FRACTION, test_fraction: float = TEST_FRACTION,
+                  max_train_questions: int | None = None) -> Dataset:
     """Split by post_id, then keep Tags present on at least `min_questions_per_tag` train Questions.
 
+    With `max_train_questions`, train keeps only the most recent Questions before val; val and test do not change,
+    so models trained on more or less data are scored on the same Questions.
     A Question with no Tag left in the Tag Vocabulary is dropped from its split.
     """
     questions = questions.sort_values("post_id").reset_index(drop=True)
@@ -50,6 +53,8 @@ def build_dataset(questions: pd.DataFrame, min_questions_per_tag: int = MIN_QUES
     parts = {"train": questions.iloc[: n - n_val - n_test],
              "val": questions.iloc[n - n_val - n_test: n - n_test],
              "test": questions.iloc[n - n_test:]}
+    if max_train_questions is not None:
+        parts["train"] = parts["train"].iloc[-max_train_questions:]
 
     counts = parts["train"]["tags"].explode().value_counts()
     vocab = sorted(counts[counts >= min_questions_per_tag].index)

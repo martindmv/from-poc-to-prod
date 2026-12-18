@@ -1,4 +1,4 @@
-# Image de production : API FastAPI + interface Streamlit, modèle data science seul, sans torch.
+# Image de production : API FastAPI + interface Streamlit, modèles data science (complet et 10k), sans torch.
 # Construire : docker build -t tagsuggest .
 # Lancer     : docker run --rm -p 8501:8501 tagsuggest   puis http://localhost:8501
 
@@ -6,11 +6,12 @@
 FROM python:3.13-slim AS weights
 # Révision figée du repo de modèles : changer ce sha pour déployer de nouveaux poids.
 ARG MODELS_REPO=martindmv/tagsuggest-models
-ARG MODELS_REVISION=9484132847c2d0357f0deded2f312a1df3d3a5e7
+ARG MODELS_REVISION=8f9e32d0ebb63e093f330239f69abaec6962a682
 RUN pip install --no-cache-dir --disable-pip-version-check huggingface_hub
 RUN python -c "from huggingface_hub import snapshot_download; \
-snapshot_download('${MODELS_REPO}', revision='${MODELS_REVISION}', allow_patterns=['data_science/*'], local_dir='/weights')" \
- && test -f /weights/data_science/model.joblib
+snapshot_download('${MODELS_REPO}', revision='${MODELS_REVISION}', \
+allow_patterns=['data_science/*', 'data_science_10k/*'], local_dir='/weights')" \
+ && test -f /weights/data_science/model.joblib && test -f /weights/data_science_10k/model.joblib
 
 # --- Étape 2 : image finale
 FROM python:3.13-slim
@@ -29,6 +30,7 @@ COPY tagsuggest/ tagsuggest/
 RUN pip install --no-deps . && rm -rf build
 
 COPY --from=weights /weights/data_science /models/data_science
+COPY --from=weights /weights/data_science_10k /models/data_science_10k
 
 RUN useradd --create-home app
 USER app

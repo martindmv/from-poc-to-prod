@@ -8,7 +8,8 @@ from streamlit.testing.v1 import AppTest
 from tagsuggest.client import ApiError, TagSuggestClient
 
 UI = str(Path(__file__).resolve().parent.parent / "tagsuggest" / "ui.py")
-HEALTH = {"status": "ok", "models": ["data_science", "bert"], "default_model": "data_science"}
+HEALTH = {"status": "ok", "models": ["data_science", "bert"], "default_model": "data_science",
+          "thresholds": {"data_science": 0.05, "bert": 0.225}}
 
 
 @pytest.fixture(autouse=True)
@@ -21,8 +22,8 @@ def fake_api(monkeypatch):
     calls = []
     monkeypatch.setattr(TagSuggestClient, "health", lambda self: HEALTH)
 
-    def suggest(self, title, model=None):
-        calls.append((title, model))
+    def suggest(self, title, model=None, threshold=None):
+        calls.append((title, model, threshold))
         if title == "boom":
             raise ApiError("Erreur 422 : title : too long")
         return {"model": model, "title": title, "tags": [{"tag": "python", "probability": 0.9},
@@ -46,8 +47,37 @@ def test_single_title(fake_api):
     at.button[0].click()
     at.run()
     assert not at.exception
-    assert fake_api == [("How do I parse JSON in Python?", "bert")]
+    assert fake_api == [("How do I parse JSON in Python?", "bert", 0.225)]
     assert at.dataframe[0].value["tag"].tolist() == ["python", "json"]
+
+
+def submit(at, title="Python"):
+    at.text_input[0].input(title)
+    at.button(key="FormSubmitter:single-Suggérer les Tags").click()
+    at.run()
+
+
+def test_threshold_starts_at_each_model_threshold_and_is_sent(fake_api):
+    at = AppTest.from_file(UI, default_timeout=30).run()
+    assert at.sidebar.slider[0].value == 0.05
+    assert at.button(key="reset_threshold").disabled
+    at.sidebar.slider[0].set_value(0.3).run()
+    submit(at)
+    assert fake_api[-1] == ("Python", "data_science", 0.3)
+
+    # Changing model goes back to that model's Threshold
+    at.sidebar.radio[0].set_value("bert").run()
+    assert at.sidebar.slider[0].value == 0.225
+    at.sidebar.radio[0].set_value("data_science").run()
+    assert at.sidebar.slider[0].value == 0.05
+
+
+def test_reset_threshold(fake_api):
+    at = AppTest.from_file(UI, default_timeout=30).run()
+    at.sidebar.slider[0].set_value(0.3).run()
+    at.button(key="reset_threshold").click().run()
+    assert at.sidebar.slider[0].value == 0.05
+    assert at.button(key="reset_threshold").disabled
 
 
 def test_api_error_is_shown(fake_api):

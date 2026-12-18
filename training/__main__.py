@@ -5,8 +5,10 @@ import logging
 import os
 import sys
 import time
+from pathlib import Path
 
 DAY = 86_400
+MODEL_NAMES = ["data_science", "data_science_10k"]  # training.data_science.MODELS, without importing scikit-learn
 
 
 def set_output(**values) -> None:
@@ -51,23 +53,38 @@ def cmd_fetch(args) -> None:
 
 def cmd_train(args) -> None:
     from training.data_science import train_and_save
+    from training.questions import load_questions
 
-    info = train_and_save(args.out, data_revision=args.data_revision)
-    set_output(data_revision=info["data_revision"], micro_f1=round(info["test_metrics"]["micro_f1"], 4))
+    questions, revision = load_questions(args.data_revision)
+    outputs = {"data_revision": revision}
+    for model in args.models:
+        info = train_and_save(Path(args.models_dir) / model, model=model, data_revision=revision, questions=questions)
+        outputs[f"micro_f1_{model}"] = round(info["test_metrics"]["micro_f1"], 4)
+    set_output(**outputs)
 
 
 def cmd_compare(args) -> None:
-    from training.promotion import compare
+    from training.promotion import compare, read_models_revision
 
-    decision = compare(args.challenger, champion_revision=args.champion_revision, report_path=args.report,
-                       max_size_mb=args.max_size_mb)
-    set_output(promote=str(decision.promote).lower())
+    champion_revision = args.champion_revision or read_models_revision(args.dockerfile)
+    decisions, reports = [], []
+    for model in args.models:
+        decision, report = compare(Path(args.models_dir) / model, champion_revision=champion_revision,
+                                   max_size_mb=args.max_size_mb)
+        decisions.append(decision)
+        reports.append(report)
+    report = "\n".join(reports)
+    print(report)
+    if args.report:
+        Path(args.report).write_text(report, encoding="utf-8")
+    promoted = [d.model for d in decisions if d.promote]
+    set_output(promote=str(bool(promoted)).lower(), promoted=" ".join(promoted))
 
 
 def cmd_publish(args) -> None:
     from training.promotion import publish, set_models_revision
 
-    revision = publish(args.model_dir)
+    revision = publish([Path(args.models_dir) / model for model in args.models])
     set_models_revision(args.dockerfile, revision)
     set_output(models_revision=revision)
 
@@ -88,20 +105,26 @@ def main(argv=None) -> None:
     p.add_argument("--max-requests", type=int, default=250, help="API request budget for this collection")
     p.set_defaults(func=cmd_fetch)
 
-    p = sub.add_parser("train", help="train the data science model on the Hub dataset")
+    def models_args(p, help, default=MODEL_NAMES):
+        p.add_argument("--models", nargs="+", choices=MODEL_NAMES, default=default, required=default is None,
+                       help=help)
+        p.add_argument("--models-dir", default="models", help="one sub-folder per model (default: models)")
+
+    p = sub.add_parser("train", help="train the data science models on the Hub dataset")
     p.add_argument("--data-revision", help="dataset revision to train on (default: latest)")
-    p.add_argument("--out", default="models/data_science", help="directory for model.joblib and its metrics")
+    models_args(p, "models to train (default: all); each is written to <models-dir>/<model>/")
     p.set_defaults(func=cmd_train)
 
-    p = sub.add_parser("compare", help="compare a trained model with the one in production")
-    p.add_argument("--challenger", default="models/data_science")
+    p = sub.add_parser("compare", help="compare trained models with the ones in production")
+    models_args(p, "models to compare (default: all)")
     p.add_argument("--champion-revision", help="models repo revision in production (default: read from Dockerfile)")
+    p.add_argument("--dockerfile", default="Dockerfile")
     p.add_argument("--report", default="models/report.md")
-    p.add_argument("--max-size-mb", type=float, default=100)
+    p.add_argument("--max-size-mb", type=float, default=100, help="size budget of each model")
     p.set_defaults(func=cmd_compare)
 
-    p = sub.add_parser("publish", help="upload the model to the Hub and point the Dockerfile at it")
-    p.add_argument("--model-dir", default="models/data_science")
+    p = sub.add_parser("publish", help="upload models to the Hub in one commit and point the Dockerfile at it")
+    models_args(p, "models to publish", default=None)
     p.add_argument("--dockerfile", default="Dockerfile")
     p.set_defaults(func=cmd_publish)
 

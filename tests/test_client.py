@@ -21,6 +21,15 @@ def test_suggest(client):
     assert client.suggest("Python list", model="data_science")["tags"][0]["tag"] == "python"
 
 
+def test_suggest_with_threshold(client):
+    body = client.suggest("Python list", threshold=0.05)
+    assert body["threshold"] == 0.05 and len(body["tags"]) == 3
+
+
+def test_suggest_batch_with_threshold(client):
+    assert client.suggest_batch(b"title\nPython\n", threshold=0.05)["threshold"] == 0.05
+
+
 def test_suggest_batch(client):
     results = client.suggest_batch(b"title\nPython\nC# generics\n")["results"]
     assert [r["tags"][0]["tag"] for r in results] == ["python", "c#"]

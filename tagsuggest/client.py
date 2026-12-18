@@ -17,11 +17,12 @@ class TagSuggestClient:
     def health(self) -> dict:
         return self._request("GET", "/health")
 
-    def suggest(self, title: str, model: str | None = None) -> dict:
-        return self._request("POST", "/suggest", params=_model(model), json={"title": title})
+    def suggest(self, title: str, model: str | None = None, threshold: float | None = None) -> dict:
+        return self._request("POST", "/suggest", params=_params(model, threshold), json={"title": title})
 
-    def suggest_batch(self, content: bytes, filename: str = "titles.csv", model: str | None = None) -> dict:
-        return self._request("POST", "/suggest/batch", params=_model(model),
+    def suggest_batch(self, content: bytes, filename: str = "titles.csv", model: str | None = None,
+                      threshold: float | None = None) -> dict:
+        return self._request("POST", "/suggest/batch", params=_params(model, threshold),
                              files={"file": (filename, content, "text/csv")})
 
     def _request(self, method: str, path: str, **kwargs) -> dict:
@@ -39,8 +40,12 @@ class TagSuggestClient:
         raise ApiError(f"Erreur {r.status_code} : {_detail(r)}")
 
 
-def _model(model: str | None) -> dict:
-    return {"model": model} if model else {}
+def _params(model: str | None, threshold: float | None) -> dict:
+    """Query parameters, leaving out those the server should default."""
+    params = {"model": model} if model else {}
+    if threshold is not None:
+        params["threshold"] = threshold
+    return params
 
 
 def _detail(r: httpx.Response) -> str:

@@ -59,3 +59,10 @@ def test_questions_without_known_tag_are_dropped():
     questions.loc[questions["post_id"] == 95, "tags"] = [["unknown"]]
     ds = build_dataset(questions, min_questions_per_tag=2)
     assert 95 not in ds.test.post_ids and len(ds.test.post_ids) == 9
+
+
+def test_max_train_questions_keeps_the_most_recent_train_questions_and_the_same_val_test():
+    full = build_dataset(make_questions(100), min_questions_per_tag=2)
+    small = build_dataset(make_questions(100), min_questions_per_tag=2, max_train_questions=30)
+    assert small.train.post_ids == list(range(50, 80))
+    assert (small.val.post_ids, small.test.post_ids) == (full.val.post_ids, full.test.post_ids)

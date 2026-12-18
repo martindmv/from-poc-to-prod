@@ -6,7 +6,7 @@
 |---|---|
 | [Lab1 - PoC/](Lab1%20-%20PoC/) | Entraînement et comparaison des deux modèles (TF-IDF + LogReg, BERT) ; résultats et commande de relance dans son [README](Lab1%20-%20PoC/README.md) |
 | [tagsuggest/](tagsuggest/) | Paquet Python : rechargement des modèles sauvegardés (`load_suggester`), API HTTP (`api.py`), client de l'API (`client.py`), interface web (`ui.py`) et lanceur des deux (`serve.py`) |
-| [training/](training/) | Réentraînement automatique du modèle data science : collecte, entraînement, comparaison, publication |
+| [training/](training/) | Réentraînement automatique des modèles data science : collecte, entraînement, comparaison, publication |
 | [tests/](tests/) | Tests pytest |
 
 ## Installation
@@ -63,26 +63,29 @@ La documentation interactive est sur http://localhost:8000/docs. Chaque modèle 
 
 | Endpoint | Entrée | Sortie |
 |---|---|---|
-| `GET /health` | – | modèles chargés, modèle par défaut |
+| `GET /health` | – | modèles chargés, modèle par défaut, Seuil par défaut de chaque modèle |
 | `POST /suggest` | JSON `{"title": "..."}` | Suggested Tags avec leur probabilité, du plus probable au moins probable |
 | `POST /suggest/batch` | fichier CSV UTF-8 (multipart, champ `file`) avec une colonne `title` | Suggested Tags pour chaque ligne |
 
-Les deux endpoints `POST` acceptent `?model=data_science` ou `?model=bert`. Sans ce paramètre, c'est le modèle par défaut qui répond.
+Les deux endpoints `POST` acceptent deux paramètres :
+- `?model=data_science`, `data_science_10k` ou `bert`. Sans ce paramètre, c'est le modèle par défaut qui répond.
+- `?threshold=0.25` : le **Seuil**, probabilité minimale d'un Tag suggéré, entre 0 et 1. Il y a toujours au moins 1 et au plus 5 Tags. Sans ce paramètre, c'est le Seuil du modèle, réglé sur val, qui s'applique. La réponse indique le Seuil utilisé.
 
 ```powershell
 curl.exe -X POST "http://localhost:8000/suggest?model=bert" -H "content-type: application/json" -d '{\"title\": \"How do I parse JSON in Python?\"}'
+curl.exe -X POST "http://localhost:8000/suggest?threshold=0.3" -H "content-type: application/json" -d '{\"title\": \"How do I parse JSON in Python?\"}'
 curl.exe -X POST http://localhost:8000/suggest/batch -F "file=@titles.csv"
 ```
 
 Erreurs :
-- `422` : Titre vide ou de plus de 300 caractères, CSV sans colonne `title`, sans ligne, ou avec une ligne vide (le message donne les numéros de ligne).
+- `422` : Titre vide ou de plus de 300 caractères, Seuil hors de [0, 1], CSV sans colonne `title`, sans ligne, ou avec une ligne vide (le message donne les numéros de ligne).
 - `400` : fichier qui n'est pas en UTF-8.
 - `413` : plus de 5 000 Titres dans un fichier.
 - `404` : modèle demandé absent du serveur.
 
 | Variable d'environnement | Défaut | Rôle |
 |---|---|---|
-| `TAGSUGGEST_MODELS_DIR` | `Lab1 - PoC/models` | dossier qui contient un sous-dossier par modèle (`data_science/`, `bert/`) |
+| `TAGSUGGEST_MODELS_DIR` | `Lab1 - PoC/models` | dossier qui contient un sous-dossier par modèle (`data_science/`, `data_science_10k/`, `bert/`) ; les modèles absents ne sont pas servis |
 | `TAGSUGGEST_DEFAULT_MODEL` | `data_science` | modèle utilisé quand la requête n'en précise pas (le meilleur sur le jeu test) |
 
 L'API refuse de démarrer si le modèle par défaut est absent.
@@ -96,7 +99,7 @@ Avec l'API lancée à côté (voir plus haut) :
 ```
 
 L'interface s'ouvre sur http://localhost:8501.
-- Le modèle se choisit dans la barre latérale.
+- Le modèle et le Seuil se choisissent dans la barre latérale. Le curseur part du Seuil du modèle choisi et y revient quand on change de modèle, ou avec le bouton « Revenir au seuil du modèle ».
 - Onglet **Un Titre** : saisir un Titre et voir les Tags suggérés, avec leur probabilité.
 - Onglet **Fichier** : envoyer un CSV avec une colonne `title`, voir les résultats, puis les télécharger en CSV (`title`, `suggested_tags`, Tags séparés par des espaces).
 
@@ -111,7 +114,7 @@ L'interface ne charge aucun modèle : elle appelle l'API. Si l'API est injoignab
 
 **En ligne : https://tagsuggest.onrender.com/** (après 15 min sans visite, le premier chargement prend environ 1 min).
 
-L'application en ligne ne sert que le **modèle data science**. L'offre gratuite de Render donne 512 Mo de RAM et 0,1 CPU, et BERT avec torch en demanderait environ 800 Mo. BERT reste utilisable en local.
+L'application en ligne ne sert que les **modèles data science** (`data_science` et `data_science_10k`). L'offre gratuite de Render donne 512 Mo de RAM et 0,1 CPU, et BERT avec torch en demanderait environ 800 Mo. BERT reste utilisable en local.
 
 ### Image Docker
 
@@ -122,18 +125,18 @@ docker run --rm -p 8501:8501 tagsuggest
 
 L'interface est alors sur http://localhost:8501.
 - Le conteneur lance l'API et l'interface avec `python -m tagsuggest.serve`. Seule l'interface est exposée, sur le port `$PORT` (8501 par défaut). L'API reste interne, sur `127.0.0.1:8000`.
-- Les poids de `data_science/` sont téléchargés au build depuis le repo Hugging Face Hub [martindmv/tagsuggest-models](https://huggingface.co/martindmv/tagsuggest-models), à la révision fixée par `MODELS_REVISION` dans le [Dockerfile](Dockerfile). Pour déployer de nouveaux poids, il faut les envoyer sur le Hub puis mettre à jour ce sha : c'est ce que fait le [réentraînement automatique](#réentraînement-automatique).
+- Les poids de `data_science/` et `data_science_10k/` sont téléchargés au build depuis le repo Hugging Face Hub [martindmv/tagsuggest-models](https://huggingface.co/martindmv/tagsuggest-models), à la révision fixée par `MODELS_REVISION` dans le [Dockerfile](Dockerfile). Pour déployer de nouveaux poids, il faut les envoyer sur le Hub puis mettre à jour ce sha : c'est ce que fait le [réentraînement automatique](#réentraînement-automatique).
 - Les versions des dépendances sont figées dans [requirements-deploy.txt](requirements-deploy.txt), sans torch. scikit-learn doit y rester à la version qui a entraîné `model.joblib`. La commande pour régénérer ce fichier est en tête du fichier.
 
-Mesures faites en local avec les limites de Render (`--memory 512m --cpus 0.1`) :
+Mesures faites en local avec les limites de Render (`--memory 512m --cpus 0.1`), avec les deux modèles (18/12/2026) :
 
 | Mesure | Résultat |
 |---|---|
-| Taille de l'image | 1,1 Go |
-| Démarrage | environ 35 s |
-| RAM au repos | environ 260 Mo |
-| RAM avec une session ouverte dans l'interface | environ 310 Mo |
-| Batch de 5 000 Titres | 1,6 s |
+| Taille de l'image | 1,2 Go |
+| Démarrage | environ 70 s |
+| RAM au repos | environ 300 Mo |
+| RAM avec une session ouverte dans l'interface | environ 360 Mo |
+| Batch de 5 000 Titres | 7,5 s (`data_science`), 2,8 s (`data_science_10k`) |
 
 ### Render
 
@@ -147,12 +150,19 @@ Limites de l'offre gratuite :
 
 ## Réentraînement automatique
 
+Deux modèles data science sont réentraînés, avec la même méthode et sur les mêmes Questions de val et de test :
+
+| Modèle | Train |
+|---|---|
+| `data_science` | toutes les Questions avant val |
+| `data_science_10k` | les 10 000 Questions les plus récentes avant val |
+
 Le workflow [retrain.yml](.github/workflows/retrain.yml) tourne chaque lundi à 4 h UTC. On peut aussi le lancer à la main depuis l'onglet **Actions**, avec l'option « Entraîner même sans nouvelle Question ». Il enchaîne :
 
 1. **Collecte** : les Questions créées depuis la dernière collecte, jusqu'à 7 jours avant le lancement, car les Tags d'une Question récente sont souvent corrigés. Elles viennent de l'[API Stack Exchange](https://api.stackexchange.com/docs/questions) et sont ajoutées au repo dataset [martindmv/tagsuggest-data](https://huggingface.co/datasets/martindmv/tagsuggest-data), un fichier CSV par collecte.
-2. **Entraînement** du modèle data science sur toutes les Questions. Il s'arrête là s'il n'y a pas de nouvelle Question.
-3. **Comparaison** avec le modèle en production, sur le même jeu test. Le rapport s'affiche dans le résumé du job.
-4. **Si le nouveau modèle fait mieux** : publication de ses poids sur le Hub, puis une PR qui change `MODELS_REVISION` dans le Dockerfile. Render ne redéploie qu'au merge de cette PR.
+2. **Entraînement** des deux modèles. Le workflow s'arrête là s'il n'y a pas de nouvelle Question.
+3. **Comparaison** de chaque modèle avec sa version en production, sur le même jeu test. Le rapport s'affiche dans le résumé du job.
+4. **Pour les modèles qui font mieux** : publication de leurs poids sur le Hub en un seul commit, puis une PR qui change `MODELS_REVISION` dans le Dockerfile. Render ne redéploie qu'au merge de cette PR.
 
 Les données sont sur le Hub et non dans git : une collecte n'est donc pas un commit, et chaque collecte ne déclenche pas un redéploiement Render. Chaque modèle note dans `training_info.json` la révision des données qui l'a entraîné.
 
@@ -163,10 +173,20 @@ Les données sont sur le Hub et non dans git : une collecte n'est donc pas un co
 | Grille | C ∈ {10, 30, 100, 300}, n-grammes (1, 1) ou (1, 2), meilleur micro-F1 sur val, seuil réglé sur val |
 | Taille | Les coefficients de moins de 0,1 sont mis à zéro et stockés en creux. Sans ça, le modèle pèserait environ 1 Go avec 800 Tags ; avec, environ 30 Mo, sans perte mesurée sur val. |
 | Comparaison | Les deux modèles sont évalués sur l'union de leurs Vocabulaires de tags : un Tag inconnu d'un modèle compte comme jamais suggéré par lui |
-| Promotion | micro-F1 test strictement meilleur, et modèle de 100 Mo au plus |
+| Promotion | Pour chaque modèle : micro-F1 test strictement meilleur que sa version en production, et modèle de 100 Mo au plus. Un modèle sans version en production est promu s'il respecte la taille |
+| Train limité | Pour `data_science_10k`, la limite s'applique avant le filtrage : les Questions dont aucun Tag n'est dans le Vocabulaire de tags sont retirées, donc le train en garde un peu moins de 10 000 |
 | BERT | Hors du workflow : GitHub Actions ne fournit pas de GPU gratuit |
 
 Premier entraînement (14/12/2026) : 4 609 Questions de 2009 et 20 400 de 2026, 827 Tags. Sur les 2 339 Questions les plus récentes, le modèle en production (entraîné sur 2009) obtient un micro-F1 de 0,186, et le nouveau 0,421 (C = 300, n-grammes (1, 2), 33 Mo).
+
+`data_science_10k` (18/12/2026), sur les mêmes données (`41a8311`) : 10 000 Questions de train, dont 9 361 gardées, et 427 Tags. Il pèse 17 Mo et s'entraîne en 47 s (C = 300, n-grammes (1, 2), Seuil 0,05). Les deux modèles sont évalués sur le même jeu test, dans l'union de leurs Vocabulaires de tags :
+
+| Modèle | Questions de train | Tags | micro-F1 | macro-F1 | précision@3 | rappel@3 |
+|---|---|---|---|---|---|---|
+| `data_science` | 19 199 | 827 | **0,421** | **0,213** | **0,322** | **0,480** |
+| `data_science_10k` | 9 361 | 427 | 0,372 | 0,133 | 0,287 | 0,434 |
+
+Avec deux fois moins de données, le modèle connaît deux fois moins de Tags. C'est surtout ce qui fait baisser le macro-F1.
 
 ### Lancer les étapes en local
 
@@ -174,12 +194,12 @@ Depuis la racine du dépôt :
 
 ```powershell
 .venv\Scripts\python.exe -m training fetch      # collecte ; il faut être connecté au Hub en écriture (hf auth login)
-.venv\Scripts\python.exe -m training train      # écrit models/data_science/
+.venv\Scripts\python.exe -m training train      # écrit models/data_science/ et models/data_science_10k/
 .venv\Scripts\python.exe -m training compare    # écrit models/report.md
-.venv\Scripts\python.exe -m training publish    # envoie sur le Hub et met à jour le Dockerfile
+.venv\Scripts\python.exe -m training publish --models data_science_10k   # envoie sur le Hub et met à jour le Dockerfile
 ```
 
-Chaque commande a une aide `--help`. Pour que l'entraînement soit identique à celui de la production, il doit utiliser la version de scikit-learn figée dans [requirements-deploy.txt](requirements-deploy.txt). Le workflow s'installe donc depuis [requirements-training.txt](requirements-training.txt).
+Chaque commande a une aide `--help`. `--models` limite `train` et `compare` à certains modèles. Pour que l'entraînement soit identique à celui de la production, il doit utiliser la version de scikit-learn figée dans [requirements-deploy.txt](requirements-deploy.txt). Le workflow s'installe donc depuis [requirements-training.txt](requirements-training.txt).
 
 ### Configuration (une fois)
 

@@ -28,7 +28,8 @@ def csv_file(text: str):
 
 
 def test_health(client):
-    assert client.get("/health").json() == {"status": "ok", "models": ["data_science"], "default_model": "data_science"}
+    assert client.get("/health").json() == {"status": "ok", "models": ["data_science"], "default_model": "data_science",
+                                            "thresholds": {"data_science": 0.5}}
 
 
 def test_suggest_single_title(client):
@@ -39,6 +40,26 @@ def test_suggest_single_title(client):
     assert body["title"] == "Python vs JavaScript"
     assert [t["tag"] for t in body["tags"]] == ["javascript", "python"]
     assert all(t["probability"] == pytest.approx(0.9) for t in body["tags"])
+
+
+def test_suggest_uses_the_model_threshold_by_default(client):
+    assert client.post("/suggest", json={"title": "Python"}).json()["threshold"] == 0.5
+
+
+def test_suggest_with_threshold(client):
+    r = client.post("/suggest?threshold=0.05", json={"title": "Python list"})
+    assert r.status_code == 200
+    assert r.json()["threshold"] == 0.05
+    assert [t["tag"] for t in r.json()["tags"]] == ["python", "c#", "javascript"]  # 0.1 >= 0.05: every Tag
+
+
+def test_high_threshold_still_suggests_one_tag(client):
+    assert [t["tag"] for t in client.post("/suggest?threshold=1", json={"title": "Python"}).json()["tags"]] == ["python"]
+
+
+@pytest.mark.parametrize("threshold", ["-0.1", "1.5", "abc"])
+def test_suggest_rejects_invalid_threshold(client, threshold):
+    assert client.post(f"/suggest?threshold={threshold}", json={"title": "Python"}).status_code == 422
 
 
 def test_suggest_always_returns_at_least_one_tag(client):
@@ -66,6 +87,12 @@ def test_batch(client):
     results = r.json()["results"]
     assert [res["title"] for res in results] == ["Python list", "C#, generics"]
     assert [res["tags"][0]["tag"] for res in results] == ["python", "c#"]
+
+
+def test_batch_with_threshold(client):
+    r = client.post("/suggest/batch?threshold=0.05", files=csv_file("title\nPython\n"))
+    assert r.json()["threshold"] == 0.05
+    assert len(r.json()["results"][0]["tags"]) == 3
 
 
 def test_batch_accepts_bom_and_header_case(client):

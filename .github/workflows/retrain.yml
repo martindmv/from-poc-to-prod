@@ -1,6 +1,6 @@
-# Chaque lundi : collecter les nouvelles Questions, réentraîner le modèle data science, le comparer au modèle
-# en production et, s'il fait mieux, publier ses poids sur le Hub et ouvrir une PR qui change MODELS_REVISION.
-# Render ne redéploie qu'au merge de cette PR.
+# Chaque lundi : collecter les nouvelles Questions, réentraîner les modèles data science (complet et 10k), comparer
+# chacun à sa version en production et publier sur le Hub, en un commit, ceux qui font mieux. Une PR change alors
+# MODELS_REVISION ; Render ne redéploie qu'au merge de cette PR.
 name: Réentraînement data science
 
 on:
@@ -64,19 +64,20 @@ jobs:
       - name: Publication des poids sur le Hub
         id: publish
         if: steps.compare.outputs.promote == 'true'
-        run: python -m training publish
+        run: python -m training publish --models ${{ steps.compare.outputs.promoted }}
 
       - name: Pull request vers la production
         if: steps.compare.outputs.promote == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           REVISION: ${{ steps.publish.outputs.models_revision }}
+          PROMOTED: ${{ steps.compare.outputs.promoted }}
         run: |
           branch="retrain/${REVISION:0:10}"
+          title="Nouveaux poids ${PROMOTED// /, } (${REVISION:0:10})"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git switch -c "$branch"
-          git commit -am "Nouveaux poids data science (${REVISION:0:10})"
+          git commit -am "$title"
           git push origin "$branch"
-          gh pr create --base master --head "$branch" \
-            --title "Nouveaux poids data science (${REVISION:0:10})" --body-file models/report.md
+          gh pr create --base master --head "$branch" --title "$title" --body-file models/report.md

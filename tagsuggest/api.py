@@ -26,10 +26,15 @@ MAX_BATCH_TITLES = 5000
 
 class ModelName(str, Enum):
     data_science = "data_science"
+    data_science_10k = "data_science_10k"
     bert = "bert"
 
 
 Title = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=MAX_TITLE_LENGTH)]
+ModelQuery = Annotated[ModelName | None, Query(description="Defaults to the server's default model")]
+ThresholdQuery = Annotated[float | None, Query(
+    ge=0, le=1, description="Minimum probability of a Suggested Tag (still at least 1 and at most 5 Tags). "
+                           "Defaults to the model's Threshold, tuned on val.")]
 
 
 class SuggestRequest(BaseModel):
@@ -48,10 +53,12 @@ class Suggestion(BaseModel):
 
 class SuggestResponse(Suggestion):
     model: ModelName
+    threshold: float
 
 
 class BatchResponse(BaseModel):
     model: ModelName
+    threshold: float
     results: list[Suggestion]
 
 
@@ -59,6 +66,7 @@ class Health(BaseModel):
     status: str
     models: list[ModelName]
     default_model: ModelName
+    thresholds: dict[ModelName, float] = Field(description="Default Threshold of each model, tuned on val")
 
 
 def load_available_suggesters(models_dir: Path) -> dict[ModelName, TagSuggester]:
@@ -115,37 +123,38 @@ def create_app(suggesters: dict[ModelName, TagSuggester] | None = None,
     app = FastAPI(title="Tag suggestion API",
                   description="Suggests Stack Overflow Tags from a Question's Title.", lifespan=lifespan)
 
-    def get_suggester(model: ModelName | None) -> tuple[ModelName, TagSuggester]:
+    def get_suggester(model: ModelName | None, threshold: float | None) -> tuple[ModelName, TagSuggester, float]:
         model = model or default_model
         if model not in app.state.suggesters:
             raise HTTPException(404, f"Model '{model.value}' is not available on this server.")
-        return model, app.state.suggesters[model]
+        suggester = app.state.suggesters[model]
+        return model, suggester, suggester.threshold if threshold is None else threshold
 
     def to_suggestion(title: str, tags: list[tuple[str, float]]) -> Suggestion:
         return Suggestion(title=title, tags=[SuggestedTag(tag=t, probability=p) for t, p in tags])
 
     @app.get("/health")
     def health() -> Health:
-        return Health(status="ok", models=list(app.state.suggesters), default_model=default_model)
+        return Health(status="ok", models=list(app.state.suggesters), default_model=default_model,
+                      thresholds={name: s.threshold for name, s in app.state.suggesters.items()})
 
     @app.post("/suggest")
-    def suggest(request: SuggestRequest,
-                model: Annotated[ModelName | None, Query(description="Defaults to the server's default model")] = None,
-                ) -> SuggestResponse:
+    def suggest(request: SuggestRequest, model: ModelQuery = None, threshold: ThresholdQuery = None) -> SuggestResponse:
         """Suggested Tags for one Title, most probable first."""
-        model, suggester = get_suggester(model)
-        tags = suggester.suggest_batch([request.title])[0]
-        return SuggestResponse(model=model, **to_suggestion(request.title, tags).model_dump())
+        model, suggester, threshold = get_suggester(model, threshold)
+        tags = suggester.suggest_batch([request.title], threshold)[0]
+        return SuggestResponse(model=model, threshold=threshold, **to_suggestion(request.title, tags).model_dump())
 
     @app.post("/suggest/batch")
-    async def suggest_batch(file: UploadFile,
-                            model: Annotated[ModelName | None, Query(description="Defaults to the server's default model")] = None,
+    async def suggest_batch(file: UploadFile, model: ModelQuery = None, threshold: ThresholdQuery = None,
                             ) -> BatchResponse:
         """Suggested Tags for every Title of a UTF-8 CSV file with a `title` column."""
-        model, suggester = get_suggester(model)
+        model, suggester, threshold = get_suggester(model, threshold)
         titles = read_titles(await file.read())
-        results = await run_in_threadpool(suggester.suggest_batch, titles)  # CPU-bound: keep the event loop free
-        return BatchResponse(model=model, results=[to_suggestion(t, tags) for t, tags in zip(titles, results)])
+        # CPU-bound: keep the event loop free
+        results = await run_in_threadpool(suggester.suggest_batch, titles, threshold)
+        return BatchResponse(model=model, threshold=threshold,
+                             results=[to_suggestion(t, tags) for t, tags in zip(titles, results)])
 
     return app
 

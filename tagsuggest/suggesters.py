@@ -9,7 +9,7 @@ from tagsuggest.rules import decide
 
 
 class TagSuggester(ABC):
-    """A saved model plus its Tag Vocabulary and decision threshold."""
+    """A saved model plus its Tag Vocabulary and default Threshold."""
 
     def __init__(self, tag_vocabulary: list[str], threshold: float):
         self.tag_vocabulary = list(tag_vocabulary)
@@ -19,12 +19,15 @@ class TagSuggester(ABC):
     def predict_proba(self, titles: list[str]) -> np.ndarray:
         """(n_titles, n_tags) probability of each Tag."""
 
-    def suggest_batch(self, titles: list[str]) -> list[list[tuple[str, float]]]:
-        """Suggested Tags with their probability, most probable first, for each Title."""
+    def suggest_batch(self, titles: list[str], threshold: float | None = None) -> list[list[tuple[str, float]]]:
+        """Suggested Tags with their probability, most probable first, for each Title.
+
+        `threshold` replaces the model's own Threshold (tuned on val) for this call.
+        """
         if not titles:
             return []
         probas = self.predict_proba(list(titles))
-        pred = decide(probas, self.threshold)
+        pred = decide(probas, self.threshold if threshold is None else threshold)
         out = []
         for p_row, keep in zip(probas, pred):
             ix = np.flatnonzero(keep)
@@ -32,8 +35,8 @@ class TagSuggester(ABC):
             out.append([(self.tag_vocabulary[i], float(p_row[i])) for i in ix])
         return out
 
-    def suggest_tags(self, title: str) -> list[str]:
-        return [tag for tag, _ in self.suggest_batch([title])[0]]
+    def suggest_tags(self, title: str, threshold: float | None = None) -> list[str]:
+        return [tag for tag, _ in self.suggest_batch([title], threshold)[0]]
 
 
 class DataScienceSuggester(TagSuggester):
